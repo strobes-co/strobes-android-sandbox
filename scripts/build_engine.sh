@@ -27,8 +27,9 @@ fetch() {
 
 unpacked() {
     [ -d "$work/$1" ] && return
-    # Firmware sources we don't build, full of links Windows can't make.
-    tar xf "$src/$2" -C "$work" --exclude='*/roms/*' --exclude='*/.claude*' --exclude='*/.gemini*'
+    # Without firmware sources we don't build. MSYS2 otherwise makes copies for
+    # links, which fails for what isn't unpacked yet.
+    MSYS=winsymlinks:sys tar xf "$src/$2" -C "$work" --exclude='*/roms/*' --exclude='*/.claude*' --exclude='*/.gemini*'
 }
 
 fetch qemu-$QEMU.tar.xz https://download.qemu.org/qemu-$QEMU.tar.xz baae6eac4a6dbeffaff194e23f0fe7f72514480071bb2d0f0e9b70c3b4aaded5
