@@ -147,7 +147,12 @@ def start(arch, image, run):
         if p.poll() is not None:
             sys.exit("qemu ended: " + (run / "qemu.log").read_text()[-2000:])
         try:
-            if device(run).shell("getprop strobes.ready").strip() == "1":
+            d = device(run)
+            try:
+                is_ready = d.shell("getprop strobes.ready").strip() == "1"
+            finally:
+                d.close()
+            if is_ready:
                 print(f"ready in {time.time() - began:.0f} s")
                 return
         except Exception:
@@ -167,7 +172,10 @@ def main():
     elif what == "tap":
         tap(Path(rest[0]), float(rest[1]), float(rest[2]))
     elif what == "stop":
-        qmp(Path(rest[0]), "quit")
+        try:
+            qmp(Path(rest[0]), "quit")
+        except (OSError, ValueError):
+            pass  # Gone before it could say so.
 
 
 if __name__ == "__main__":
