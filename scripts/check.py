@@ -11,7 +11,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from vm import qmp, sh
+from vm import picture, sh, tap
 
 # Apps that only have ARM code, each made another way.
 APPS = {
@@ -84,6 +84,12 @@ with tempfile.TemporaryDirectory() as t:
     root(f"rm {added}/{name}")
     check("gone when removed", eventually(lambda: name not in look()))
 sh(run, "input keyevent HOME")
+sh(run, "am start -a android.settings.SETTINGS")
+time.sleep(3)
+before = sh(run, "dumpsys window | grep mCurrentFocus")
+tap(run, 0.5, 0.515)
+check("a touch does something", eventually(lambda: sh(run, "dumpsys window | grep mCurrentFocus") != before, 8), before)
+sh(run, "input keyevent HOME")
 
 if arch == "x86_64":
     check("runs ARM apps", "arm64-v8a" in sh(run, "getprop ro.product.cpu.abilist"), sh(run, "getprop ro.product.cpu.abilist"))
@@ -103,6 +109,6 @@ if "--apps" in sys.argv:
         alive = sh(run, f"pidof {package}")
         crash = sh(run, "logcat -d -b crash | tail -30")
         check(f"{name}: runs", bool(alive) and package not in crash, crash)
-        qmp(run, "screendump", filename=str((run / f"{name}.png").resolve()), format="png")
+        picture(run, run / f"{name}.png")
 
 sys.exit(f"{len(bad)} failed" if bad else 0)

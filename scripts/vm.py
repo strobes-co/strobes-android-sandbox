@@ -15,9 +15,11 @@ import os
 import platform
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 PORT = int(os.environ.get("ADB_PORT", "15555"))
@@ -68,9 +70,24 @@ def qmp(run, command, **args):
         return answer
 
 
+def picture(run, to):
+    """The screen as a PNG. QEMU gives plain points, as ours has no libpng."""
+    raw = run / "screen.ppm"
+    said = qmp(run, "screendump", filename=str(raw.resolve()), format="ppm")
+    if "error" in said:
+        sys.exit(str(said))
+    _, size, _, points = raw.read_bytes().split(b"\n", 3)
+    width, height = map(int, size.split())
+    rows = b"".join(b"\0" + points[y * width * 3 : (y + 1) * width * 3] for y in range(height))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    head = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    Path(to).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    raw.unlink()
+
+
 def tap(run, x, y):
     """In parts of the screen: 0.5 0.5 is the middle."""
-    finger = lambda kind, axis, v: {"type": "mtt", "data": {"type": kind, "slot": 0, "tracking-id": 0, "axis": axis, "value": int(v * 32767)}}
+    finger = lambda kind, axis, v: {"type": "mtt", "data": {"type": kind, "slot": 0, "tracking-id": -1 if kind == "end" else 0, "axis": axis, "value": int(v * 32767)}}
     press = lambda down: {"type": "btn", "data": {"down": down, "button": "touch"}}
     for events in ([finger("begin", "x", 0), press(True), finger("data", "x", x), finger("data", "y", y)], [finger("end", "x", 0), press(False)]):
         qmp(run, "input-send-event", events=events)
@@ -138,7 +155,7 @@ def main():
     elif what == "sh":
         print(sh(Path(rest[0]), rest[1]))
     elif what == "picture":
-        print(qmp(Path(rest[0]), "screendump", filename=str(Path(rest[1]).resolve()), format=rest[1].rsplit(".")[-1]))
+        picture(Path(rest[0]), rest[1])
     elif what == "tap":
         tap(Path(rest[0]), float(rest[1]), float(rest[2]))
     elif what == "stop":
