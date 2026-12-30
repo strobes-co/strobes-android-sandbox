@@ -65,18 +65,18 @@ if [ "$system" = Darwin ] || [ "$system" = Linux ]; then
         build pixman-$PIXMAN -Dtests=disabled -Ddemos=disabled -Dopenmp=disabled -Dlibpng=disabled -Dgtk=disabled
         build libslirp-v$SLIRP
     fi
-    extra=(--extra-ldflags="-L$deps/lib")
+    extra=(--extra-ldflags="-L$deps/lib" --enable-fdt=internal)
     pkg_config="pkg-config --static"
 else
-    extra=()
+    extra=(--enable-fdt=system)
     pkg_config="pkg-config"
 fi
 
 mkdir -p "$work/qemu-build-$arch"
 cd "$work/qemu-build-$arch"
 PKG_CONFIG=$pkg_config "$work/qemu-$QEMU/configure" --target-list=$arch-softmmu --without-default-features \
-    $accel --enable-tcg --enable-system --enable-tools --enable-slirp --enable-pixman --enable-fdt=internal \
-    --disable-docs --disable-guest-agent --disable-werror --enable-strip ${extra[@]+"${extra[@]}"}
+    $accel --enable-tcg --enable-system --enable-tools --enable-slirp --enable-pixman \
+    --disable-docs --disable-guest-agent --disable-werror --enable-strip "${extra[@]}"
 ninja
 
 exe=
