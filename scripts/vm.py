@@ -70,9 +70,9 @@ def qmp(run, command, **args):
 
 def tap(run, x, y):
     """In parts of the screen: 0.5 0.5 is the middle."""
-    at = [{"type": "abs", "data": {"axis": a, "value": int(v * 32767)}} for a, v in (("x", x), ("y", y))]
-    press = lambda down: [{"type": "btn", "data": {"down": down, "button": "left"}}]
-    for events in (at, press(True), press(False)):
+    finger = lambda kind, axis, v: {"type": "mtt", "data": {"type": kind, "slot": 0, "tracking-id": 0, "axis": axis, "value": int(v * 32767)}}
+    press = lambda down: {"type": "btn", "data": {"down": down, "button": "touch"}}
+    for events in ([finger("begin", "x", 0), press(True), finger("data", "x", x), finger("data", "y", y)], [finger("end", "x", 0), press(False)]):
         qmp(run, "input-send-event", events=events)
         time.sleep(0.1)
 
@@ -109,7 +109,7 @@ def start(arch, image, run):
         *disk(3, run / "key.img", "key", ",format=raw,readonly=on"),
         "-device", "virtio-net-pci,netdev=net,romfile=", "-netdev", f"user,id=net,hostfwd=tcp:127.0.0.1:{PORT}-:5555",
         "-device", "virtio-gpu-pci,xres=720,yres=1280", "-display", "none",
-        "-device", "qemu-xhci,id=usb", "-device", "usb-tablet,bus=usb.0", "-device", "usb-kbd,bus=usb.0",
+        "-device", "virtio-multitouch-pci", "-device", "virtio-keyboard-pci",
         "-device", "virtio-rng-pci",
         "-serial", f"file:{run / 'serial.log'}", "-qmp", f"tcp:127.0.0.1:{port},server=on,wait=off",
     ]
