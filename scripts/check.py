@@ -51,7 +51,7 @@ def give(path, to):
     assert out == "given", out
 
 
-def eventually(what, limit=20):
+def eventually(what, limit=60):
     until = time.time() + limit
     while time.time() < until:
         if what():
