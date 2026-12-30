@@ -50,7 +50,15 @@ def device(run, wait=3.0):
 
 
 def sh(run, command, wait=3.0, limit=60.0):
-    d = device(run, wait)
+    # Android restarts its end of ADB now and then.
+    for left in (3, 2, 1, 0):
+        try:
+            d = device(run, wait)
+            break
+        except Exception:
+            if not left:
+                raise
+            time.sleep(1)
     try:
         return d.shell(command, read_timeout_s=limit, transport_timeout_s=limit).strip()
     finally:
@@ -139,7 +147,7 @@ def start(arch, image, run):
         if p.poll() is not None:
             sys.exit("qemu ended: " + (run / "qemu.log").read_text()[-2000:])
         try:
-            if sh(run, "getprop strobes.ready") == "1":
+            if device(run).shell("getprop strobes.ready").strip() == "1":
                 print(f"ready in {time.time() - began:.0f} s")
                 return
         except Exception:

@@ -120,6 +120,11 @@ arm_programs() {
     done
 }
 
+# Now and then Android says it is online without a route for its apps.
+route() {
+    ip rule | grep -q 'fwmark 0x0/0xffff' || ip rule add pref 30000 from all fwmark 0x0/0xffff iif lo lookup eth0
+}
+
 case $1 in
     early)
         unpack
@@ -135,6 +140,7 @@ case $1 in
         setprop ctl.restart adbd
         prepare_once
         arm_programs 2>/dev/null
+        route
         # What the host waits for.
         resetprop strobes.ready 1
         exec sh $home/certs.sh
