@@ -1,0 +1,16 @@
+# Magisk puts this in init.rc ahead of its own part, so what "early" leaves in
+# /data/adb is there when Magisk looks, in the first start already.
+on post-fs-data
+    # As Android's own line for it, which comes later and wants it encrypted.
+    mkdir /data/adb 0700 root root encryption=Require
+    exec u:r:magisk:s0 0 0 -- /system/bin/sh ${MAGISKTMP}/strobes.sh early
+
+on property:sys.boot_completed=1
+    start strobes
+
+service strobes /system/bin/sh ${MAGISKTMP}/strobes.sh late
+    user root
+    group root
+    seclabel u:r:magisk:s0
+    disabled
+    oneshot

@@ -1,0 +1,161 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  engine:
+    name: Engine (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-aarch64, arch: aarch64, os: macos-15 }
+          - { name: macos-x86_64, arch: x86_64, os: macos-15-intel }
+          # The oldest one there is: what it builds runs on newer systems too.
+          - { name: linux-x86_64, arch: x86_64, os: ubuntu-22.04 }
+          - { name: windows-x86_64, arch: x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            base-devel diffutils bzip2
+            mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-pixman mingw-w64-ucrt-x86_64-libslirp
+            mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-packaging
+      - name: Tools
+        if: runner.os != 'Windows'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" -q install meson ninja packaging distlib setuptools
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+      - name: Build
+        if: runner.os != 'Windows'
+        run: scripts/build_engine.sh ${{ matrix.arch }} out/engine-${{ matrix.name }}
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: scripts/build_engine.sh ${{ matrix.arch }} out/engine-${{ matrix.name }}
+      - name: Pack
+        shell: bash
+        run: cd out && tar czf engine-${{ matrix.name }}.tar.gz -C engine-${{ matrix.name }} . && ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.name }}
+          path: out/*.tar.gz
+          if-no-files-found: error
+
+  image:
+    name: Image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, x86_64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qemu-utils
+      - run: python3 scripts/build_image.py ${{ matrix.arch }} out --version "${{ github.ref_name }}-${GITHUB_SHA::8}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.arch }}
+          path: out/*
+          compression-level: 0
+          if-no-files-found: error
+
+  # Macs are tried by hand: the runners can't run a machine inside themselves.
+  test:
+    name: Test (${{ matrix.name }})
+    needs: [engine, image]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: windows-x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      LIMIT: "240"
+      QEMU_BIN: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q adb-shell
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-${{ matrix.name }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-x86_64
+          path: out
+      - run: mkdir engine && tar xzf engine-*.tar.gz -C engine
+      - name: Allow KVM
+        if: runner.os == 'Linux'
+        run: sudo chmod 666 /dev/kvm
+      - run: python scripts/vm.py start x86_64 out run
+      - run: python scripts/check.py x86_64 run --apps
+      - name: A second start
+        run: |
+          python scripts/vm.py sh run sync
+          python scripts/vm.py stop run
+          sleep 3
+          python scripts/vm.py start x86_64 out run
+          python scripts/check.py x86_64 run
+      - if: always()
+        run: |
+          python scripts/vm.py picture run run/screen.png || true
+          python scripts/vm.py sh run 'logcat -d' > run/logcat.txt || true
+          tail -c 3000 run/qemu.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seen-${{ matrix.name }}
+          path: |
+            run/*.png
+            run/*.log
+            run/*.txt
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [engine, image, test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: "{engine,image}-*"
+          merge-multiple: true
+      - run: python3 scripts/manifest.py parts "${{ github.ref_name }}"
+      # The licence of QEMU asks for its source beside what we built from it.
+      - run: |
+          curl -fsSL --retry 3 -o parts/qemu-11.2.0.tar.xz https://download.qemu.org/qemu-11.2.0.tar.xz
+          echo "baae6eac4a6dbeffaff194e23f0fe7f72514480071bb2d0f0e9b70c3b4aaded5  parts/qemu-11.2.0.tar.xz" | sha256sum -c
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" parts/* --title "${{ github.ref_name }}" --notes-file parts/manifest.json --verify-tag

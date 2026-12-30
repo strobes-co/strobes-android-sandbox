@@ -1,0 +1,30 @@
+{
+  "android": "17",
+  "lineage": {
+    "source": "https://github.com/jqssun/android-lineage-qemu",
+    "release": "v2026.12.17",
+    "aarch64": {
+      "url": "https://github.com/jqssun/android-lineage-qemu/releases/download/v2026.12.17/UTM-VM-lineage-24.0-20261217-jqssun-virtio_arm64only.zip",
+      "sha256": "0368b4352f31998647d48e1ddb6a907ac455fa4167751993f562070e669791a4"
+    },
+    "x86_64": {
+      "url": "https://github.com/jqssun/android-lineage-qemu/releases/download/v2026.12.17/UTM-VM-lineage-24.0-20261217-jqssun-virtio_x86_64.zip",
+      "sha256": "b15676f176ae75c6fd01bc187b1aec13fd55ff34ba79c9b2d13d684fd8883e4d"
+    }
+  },
+  "magisk": {
+    "source": "https://github.com/topjohnwu/Magisk/tree/v31.1",
+    "url": "https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk",
+    "sha256": "89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7"
+  },
+  "bridge": {
+    "source": "https://github.com/strobes-co/strobes-android-bridge/tree/v1.1.0",
+    "url": "https://github.com/strobes-co/strobes-android-bridge/releases/download/v1.1.0/strobes-android-bridge-v1.1.0.apk",
+    "sha256": "5b357d2c05e4e800aa973e6b7f5da7e189dfaa6e9c2ee38d0a58736c7196e772"
+  },
+  "arm_translator": {
+    "source": "https://github.com/DigitalisX64/digitalis",
+    "url": "https://github.com/DigitalisX64/digitalis_prebuilts/releases/download/android17-2026-11-23-5d66dd11/digitalis-prebuilts-android17-2026-11-23-5d66dd11.tar.gz",
+    "sha256": "682125b347789f65559669d3cfccb6ce84b59900c9923b89d3c092a19b8e7725"
+  }
+}
