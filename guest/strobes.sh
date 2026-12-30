@@ -120,9 +120,22 @@ arm_programs() {
     done
 }
 
-# Now and then Android says it is online without a route for its apps.
-route() {
-    ip rule | grep -q 'fwmark 0x0/0xffff' || ip rule add pref 30000 from all fwmark 0x0/0xffff iif lo lookup eth0
+# The bridge sets a proxy that ends with it. After being cut off, Android still
+# checks its connection through it, and never lets apps online. It only gets out
+# of that by starting again without the proxy.
+online() {
+    local n=0
+    while [ $n -lt 15 ]; do
+        ip rule | grep -q 'uidrange 0-2147483647' && return
+        n=$((n + 1))
+        sleep 1
+    done
+    [ -n "$(settings get global global_http_proxy_host | grep -v null)" ] || return
+    settings put global http_proxy :0
+    for s in host port exclusion_list; do settings delete global global_http_proxy_$s; done
+    sync
+    reboot
+    sleep 60
 }
 
 case $1 in
@@ -140,7 +153,7 @@ case $1 in
         setprop ctl.restart adbd
         prepare_once
         arm_programs 2>/dev/null
-        route
+        online >/dev/null
         # What the host waits for.
         resetprop strobes.ready 1
         exec sh $home/certs.sh

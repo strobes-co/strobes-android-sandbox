@@ -91,6 +91,9 @@ tap(run, 0.5, 0.515)
 check("a touch does something", eventually(lambda: sh(run, "dumpsys window | grep mCurrentFocus") != before, 8), before)
 sh(run, "input keyevent HOME")
 
+# As the bridge leaves it when the machine is cut off: the next start has to cope.
+sh(run, "settings put global http_proxy 127.0.0.1:4; settings put global global_http_proxy_host 127.0.0.1; settings put global global_http_proxy_port 4; sync")
+
 if arch == "x86_64":
     check("runs ARM apps", "arm64-v8a" in sh(run, "getprop ro.product.cpu.abilist"), sh(run, "getprop ro.product.cpu.abilist"))
 
